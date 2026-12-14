@@ -74,6 +74,38 @@ public class BilibiliReaderTests
     }
 
     [Theory]
+    [InlineData("https://b23.tv/1Fu5W89")]
+    [InlineData("https://bili2233.cn/6zTJYa5")]
+    public async Task 两种官方短链都能展开并直接读取API(string shortLink)
+    {
+        using ServiceProvider provider = TestHost.Build().Provider;
+        List<string> hosts = [];
+        using PageService pages = Service(provider, request =>
+        {
+            hosts.Add(request.RequestUri!.Host);
+            if (request.RequestUri.Host is "b23.tv" or "bili2233.cn")
+            {
+                HttpResponseMessage response = new(HttpStatusCode.Found);
+                response.Headers.Location = new Uri(Video + "?buvid=XU7C3&up_id=1312481647");
+                return response;
+            }
+            return Json(ApiJson);
+        });
+        PageResult result = await pages.ReadAsync(shortLink);
+        Assert.Equal("ok", result.Status);
+        Assert.Equal(Video, result.Url);
+        Assert.Equal(new[] { new Uri(shortLink).Host, "api.bilibili.com" }, hosts);
+    }
+
+    [Theory]
+    [InlineData("https://b23.tv/1Fu5W89", true)]
+    [InlineData("https://bili2233.cn/6zTJYa5", true)]
+    [InlineData("https://bili2233.cn.evil.example/6zTJYa5", false)]
+    [InlineData("https://www.bilibili.com/video/BV16Faz6tE4F/", false)]
+    public void 只把官方短链域识别为短链(string url, bool expected)
+        => Assert.Equal(expected, BilibiliReader.IsShortLink(new Uri(url)));
+
+    [Theory]
     [InlineData("{\"code\":-352}", "risk", "风控")]
     [InlineData("{\"code\":-412}", "risk", "风控")]
     [InlineData("{\"code\":-404}", "unavailable", "-404")]

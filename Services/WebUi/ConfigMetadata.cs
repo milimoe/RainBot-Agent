@@ -17,7 +17,7 @@ public static class ConfigMetadata
         new("GitHub.BudgetSeconds", "GitHub 解析", "读取预算（秒）", "本轮全部 GitHub 链接的总等待预算", "number", 1, 10),
         new("GitHub.MaxLinksPerTurn", "GitHub 解析", "每轮链接上限", "优先当前正文、引用，再处理本批其他消息", "number", 1, 4),
         new("GitHub.MaxChars", "GitHub 解析", "每条资料字符上限", "标题与正文合计；超过上限明确标注截断", "number", 200, 4000),
-        new("Page.PrefetchEnabled", "页面读取", "B 站链接自动读取", "回复前读取文本及官 Q 图文卡片中的 BV 视频链接和 b23 短链，不处理小程序卡片", "bool"),
+        new("Page.PrefetchEnabled", "页面读取", "B 站链接自动读取", "回复前读取文本及官 Q 图文卡片中的 BV 视频链接和 b23.tv / bili2233.cn 短链，不处理小程序卡片", "bool"),
         new("Page.SendParsedContent", "页面读取", "直接发送 B 站资料", "成功解析后直接发送一条视频资料消息，随 Markdown 回复模式排版，无需 LLM", "bool"),
         new("Page.BudgetSeconds", "页面读取", "自动读取预算（秒）", "本轮全部预取的总等待上限，超时明确告知模型；实际限制 1–10 秒", "number", 1, 10),
         new("Page.MaxLinksPerTurn", "页面读取", "每轮视频链接上限", "超过上限的链接不预取；实际限制 1–4 条", "number", 1, 4),

@@ -11,7 +11,9 @@ public sealed partial class BilibiliReader(BilibiliCookieProvider? cookies = nul
     private DateTimeOffset _nextRequest;
     public static bool IsBilibiliHost(string host) => host.TrimEnd('.').Equals("bilibili.com", StringComparison.OrdinalIgnoreCase)
         || host.TrimEnd('.').EndsWith(".bilibili.com", StringComparison.OrdinalIgnoreCase);
-    public static bool IsShortLink(Uri url) => url.Host.TrimEnd('.').Equals("b23.tv", StringComparison.OrdinalIgnoreCase);
+    /// <summary>B 站官方文本短链域（b23.tv 为老域名，bili2233.cn 为移动端分享新域名）。</summary>
+    private static readonly string[] ShortHosts = ["b23.tv", "bili2233.cn"];
+    public static bool IsShortLink(Uri url) => ShortHosts.Contains(url.Host.TrimEnd('.'), StringComparer.OrdinalIgnoreCase);
     public static string? TryGetBvid(Uri url)
     {
         if (!IsBilibiliHost(url.Host)) return null;
