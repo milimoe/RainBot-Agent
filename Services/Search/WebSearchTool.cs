@@ -123,8 +123,8 @@ public class WebSearchTool(RuntimeConfig config, ISearchProvider provider, ILogg
 
 /// <summary>
 /// 按配置选择搜索后端（Search.Provider 热改即时生效）：
-/// bing（默认，cn.bing.com 国内可直连）/ duckduckgo / searxng（自建实例）/ tavily（商业 API）。
-/// tavily 有每日额度：额度用尽或调用失败时自动回退 bing（额度计数持久化，按本地日期跨天重置）。
+/// bing（默认，cn.bing.com 国内可直连）/ duckduckgo / searxng（自建实例）/ tavily（商业 API）/ deepseek（官方搜索接口）。
+/// tavily 与 deepseek 按次计费：各自有每日上限，额度用尽或调用失败时自动回退 bing（计数持久化，按本地日期跨天重置）。
 /// </summary>
 public class ConfiguredSearchProvider(
     RuntimeConfig config,
@@ -132,6 +132,7 @@ public class ConfiguredSearchProvider(
     DuckDuckGoSearchProvider duckDuckGo,
     SearxngSearchProvider searxng,
     TavilySearchProvider tavily,
+    DeepSeekSearchProvider deepSeek,
     Database db,
     ILogger<ConfiguredSearchProvider> logger) : ISearchProvider
 {
@@ -140,11 +141,13 @@ public class ConfiguredSearchProvider(
     private readonly DuckDuckGoSearchProvider _duckDuckGo = duckDuckGo;
     private readonly SearxngSearchProvider _searxng = searxng;
     private readonly TavilySearchProvider _tavily = tavily;
+    private readonly DeepSeekSearchProvider _deepSeek = deepSeek;
     private readonly Database _db = db;
     private readonly ILogger<ConfiguredSearchProvider> _logger = logger;
 
     /// <summary>额度计数用的后端名（数据库主键）</summary>
     private const string TavilyUsageKey = "tavily";
+    private const string DeepSeekUsageKey = "deepseek";
 
     /// <summary>后端自报额度用尽时写入的计数哨兵（与用户配置的上限无关，当日不再尝试该后端）</summary>
     private const int ExhaustedMarker = 1_000_000;
@@ -154,6 +157,7 @@ public class ConfiguredSearchProvider(
     public Task<List<SearchResult>> SearchAsync(string query, int count, CancellationToken ct = default)
     {
         string name = Name;
+        SearchConfig searchConfig = _config.Config.Search;
         switch (name)
         {
             case "duckduckgo":
@@ -163,46 +167,43 @@ public class ConfiguredSearchProvider(
             case "searx":
                 return _searxng.SearchAsync(query, count, ct);
             case "tavily":
-                return TavilyWithFallbackAsync(query, count, ct);
+                return DailyLimitedWithFallbackAsync(_tavily, TavilyUsageKey, searchConfig.TavilyDailyLimit, query, count, ct);
+            case "deepseek":
+            case "deepseek-search":
+                return DailyLimitedWithFallbackAsync(_deepSeek, DeepSeekUsageKey, searchConfig.DeepSeekDailyLimit, query, count, ct);
             case "bing":
                 return _bing.SearchAsync(query, count, ct);
             default:
-                _logger.LogWarning("未知的搜索后端 {Name}，回退 bing（可选：bing / duckduckgo / searxng / tavily）", name);
+                _logger.LogWarning("未知的搜索后端 {Name}，回退 bing（可选：bing / duckduckgo / searxng / tavily / deepseek）", name);
                 return _bing.SearchAsync(query, count, ct);
         }
     }
 
     /// <summary>
-    /// Tavily 优先 + 回退策略：
-    /// 未配置 Key / 当日额度用尽（Tavily 自报额度用尽也计入）→ 直接 bing；
-    /// 调用成功 → 当日计数 +1；调用失败（鉴权、限流、网络等）→ 记日志并回退 bing，保证搜索可用。
+    /// 计费后端的「每日上限 + 回退」策略（tavily / deepseek 共用）：
+    /// 当日额度用尽（含后端自报用尽）→ 直接 bing；
+    /// 调用成功 → 当日计数 +1；调用失败（鉴权、余额、限流、网络等）→ 记日志并回退 bing，保证搜索可用。
     /// </summary>
-    private async Task<List<SearchResult>> TavilyWithFallbackAsync(string query, int count, CancellationToken ct)
+    private async Task<List<SearchResult>> DailyLimitedWithFallbackAsync(
+        ISearchProvider provider, string usageKey, int limit, string query, int count, CancellationToken ct)
     {
-        SearchConfig cfg = _config.Config.Search;
-        if (string.IsNullOrWhiteSpace(cfg.TavilyApiKey))
-        {
-            _logger.LogWarning("已选择 tavily 但未配置 Search.TavilyApiKey，本次回退 bing");
-            return await _bing.SearchAsync(query, count, ct);
-        }
-
+        string backend = provider.Name;
         string day = DateTime.Now.ToString("yyyy-MM-dd"); // 按服务器本地日期计自然日
-        int limit = cfg.TavilyDailyLimit;
-        int used = await _db.GetSearchUsageAsync(TavilyUsageKey, day);
+        int used = await _db.GetSearchUsageAsync(usageKey, day);
         bool exhausted = used >= ExhaustedMarker || (limit > 0 && used >= limit);
         if (exhausted)
         {
-            _logger.LogInformation("Tavily 今日不可用（已用 {Used}，上限 {Limit}），本次回退 bing", used, limit);
+            _logger.LogInformation("{Backend} 今日不可用（已用 {Used}，上限 {Limit}），本次回退 bing", backend, used, limit);
             return await _bing.SearchAsync(query, count, ct);
         }
 
         try
         {
-            List<SearchResult> results = await _tavily.SearchAsync(query, count, ct);
-            int now = await _db.IncrementSearchUsageAsync(TavilyUsageKey, day);
+            List<SearchResult> results = await provider.SearchAsync(query, count, ct);
+            int now = await _db.IncrementSearchUsageAsync(usageKey, day);
             if (_logger.IsEnabled(LogLevel.Debug))
             {
-                _logger.LogDebug("Tavily 今日第 {Now} 次调用（上限 {Limit}，0 = 不限）", now, limit);
+                _logger.LogDebug("{Backend} 今日第 {Now} 次调用（上限 {Limit}，0 = 不限）", backend, now, limit);
             }
             return results;
         }
@@ -212,22 +213,23 @@ public class ConfiguredSearchProvider(
         }
         catch (SearchHttpException ex)
         {
-            // 额度 / 鉴权类错误：标记当日额度用尽，避免后续每次搜索都白跑一趟
+            // 额度 / 鉴权 / 余额类错误：标记当日不可用，避免后续每次搜索都白跑一趟。
+            // 429（QPS）与 5xx 属临时故障，只回退本次，不封禁当日。
             if (ex.StatusCode is 401 or 402 or 432 or 433)
             {
-                await _db.SetSearchUsageAsync(TavilyUsageKey, day, ExhaustedMarker);
-                _logger.LogWarning("Tavily 不可用（HTTP {Status}：{Reason}），已标记今日不可用，回退 bing",
-                    ex.StatusCode, ex.Message);
+                await _db.SetSearchUsageAsync(usageKey, day, ExhaustedMarker);
+                _logger.LogWarning("{Backend} 不可用（HTTP {Status}：{Reason}），已标记今日不可用，回退 bing",
+                    backend, ex.StatusCode, ex.Message);
             }
             else
             {
-                _logger.LogWarning("Tavily 调用失败（HTTP {Status}：{Reason}），本次回退 bing", ex.StatusCode, ex.Message);
+                _logger.LogWarning("{Backend} 调用失败（HTTP {Status}：{Reason}），本次回退 bing", backend, ex.StatusCode, ex.Message);
             }
             return await _bing.SearchAsync(query, count, ct);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Tavily 调用异常，本次回退 bing");
+            _logger.LogWarning(ex, "{Backend} 调用异常，本次回退 bing", backend);
             return await _bing.SearchAsync(query, count, ct);
         }
     }

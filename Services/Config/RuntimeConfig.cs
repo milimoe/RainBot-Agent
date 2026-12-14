@@ -258,6 +258,7 @@ public class RuntimeConfig
                 case "Search.SearxngBaseUrl": _config.Search.SearxngBaseUrl = value.Trim(); return true;
                 case "Search.TavilyApiKey": _config.Search.TavilyApiKey = value.Trim(); return true;
                 case "Search.TavilyDailyLimit": _config.Search.TavilyDailyLimit = ParseNonNegativeInt(value, nameof(_config.Search.TavilyDailyLimit)); return true;
+                case "Search.DeepSeekDailyLimit": _config.Search.DeepSeekDailyLimit = ParseNonNegativeInt(value, nameof(_config.Search.DeepSeekDailyLimit)); return true;
                 case "Search.TimeoutSeconds": _config.Search.TimeoutSeconds = ParseInt(value, nameof(_config.Search.TimeoutSeconds)); return true;
                 case "Search.MaxResults": _config.Search.MaxResults = ParseInt(value, nameof(_config.Search.MaxResults)); return true;
                 case "MarkdownReply": _config.MarkdownReply = ParseBool(value, nameof(_config.MarkdownReply)); return true;
@@ -384,7 +385,8 @@ public class RuntimeConfig
         "PersonaPath", "SayNoPath", "PublicBaseUrl", "DebugMode", "DebugShowReasoning", "MarkdownReply",
         "MultiReply.Enabled", "MultiReply.MaxSegments", "MultiReply.SegmentGapSeconds", "MultiReply.MaxTotalChars",
         "SubAgent.Enabled", "SubAgent.MaxRounds", "SubAgent.MaxResultChars",
-        "Search.Provider", "Search.SearxngBaseUrl", "Search.TavilyApiKey", "Search.TavilyDailyLimit", "Search.TimeoutSeconds", "Search.MaxResults"
+        "Search.Provider", "Search.SearxngBaseUrl", "Search.TavilyApiKey", "Search.TavilyDailyLimit",
+        "Search.DeepSeekDailyLimit", "Search.TimeoutSeconds", "Search.MaxResults"
     ];
 }
 

@@ -85,9 +85,15 @@ internal static class SearchHttp
     /// <summary>常见失败码的排查提示（额度类错误直接说明可回退）</summary>
     private static string FailureHint(string backend, int status) => status switch
     {
-        401 or 403 => backend == "tavily" ? "API Key 无效或未授权（检查 Search.TavilyApiKey）" : "被拒绝访问，可能有反爬",
-        402 or 432 or 433 => "额度/套餐已用尽（Tavily 会回退到 bing）",
-        429 => "触发速率限制（Retry-After 后可重试；Tavily 本轮会回退 bing）",
+        401 or 403 => backend switch
+        {
+            "tavily" => "API Key 无效或未授权（检查 Search.TavilyApiKey）",
+            "deepseek" => "API Key 无效或未授权（检查 Llm.ApiKey）",
+            _ => "被拒绝访问，可能有反爬"
+        },
+        402 when backend == "deepseek" => "账户余额不足（DeepSeek 搜索按成功请求计费，5 元 / 1000 次）",
+        402 or 432 or 433 => "额度/套餐已用尽（tavily 与 deepseek 会回退到 bing）",
+        429 => "触发速率限制（QPS 超限，Retry-After 后可重试；tavily / deepseek 本轮会回退 bing）",
         >= 500 => "搜索服务端故障，稍后重试",
         _ => "可能被限流或反爬拦截"
     };

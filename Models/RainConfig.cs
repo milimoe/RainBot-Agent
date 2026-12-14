@@ -159,11 +159,11 @@ public class PageConfig
 /// <summary>
 /// 联网搜索（web_search 工具）配置。
 /// 默认 bing：cn.bing.com 国内可直连；duckduckgo 在部分网络不可达；
-/// searxng 适合自建实例；tavily 为商业 API（有每日额度，用尽自动回退 bing）。
+/// searxng 适合自建实例；tavily 与 deepseek 为按次计费的 API（均有每日额度，用尽或失败自动回退 bing）。
 /// </summary>
 public class SearchConfig
 {
-    /// <summary>搜索后端：bing（默认）/ duckduckgo / searxng / tavily</summary>
+    /// <summary>搜索后端：bing（默认）/ duckduckgo / searxng / tavily / deepseek（官方搜索接口）</summary>
     public string Provider { get; set; } = "bing";
 
     /// <summary>SearXNG 实例基址（Provider=searxng 时必填），如 https://searx.example.com</summary>
@@ -177,6 +177,12 @@ public class SearchConfig
     /// 达到上限后自动回退 bing，不会因额度耗尽而搜不出结果。
     /// </summary>
     public int TavilyDailyLimit { get; set; } = 100;
+
+    /// <summary>
+    /// DeepSeek 官方搜索接口每日调用次数上限（同 Tavily 语义，独立计数）。
+    /// 该接口按成功请求计费（5 元 / 1000 次），默认上限用于兜住失控调用；0 = 不限制。
+    /// </summary>
+    public int DeepSeekDailyLimit { get; set; } = 200;
 
     /// <summary>单次搜索超时（秒）：网络不通时快速失败，避免拖住整条回复</summary>
     public int TimeoutSeconds { get; set; } = 15;

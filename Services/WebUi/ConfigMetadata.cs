@@ -110,7 +110,8 @@ public static class ConfigMetadata
         new("Fun.CallBrotherDelaySeconds", "随机互动", "叫哥延迟（秒）", "延迟后发送", "number", 1, 3600),
 
         // ---------- 搜索 ----------
-        new("Search.Provider", "搜索", "搜索后端", "bing = cn.bing.com（默认，国内可直连）；tavily = 商业 API（需填 Key，有每日额度，用尽自动回退 bing）；duckduckgo = 部分网络不可达；searxng = 自建实例（需填基址）", "text"),
+        new("Search.Provider", "搜索", "搜索后端", "bing = cn.bing.com（默认，国内可直连）；deepseek = DeepSeek 官方搜索接口（与对话共用 Llm.ApiKey，按次计费、有每日上限，用尽或失败自动回退 bing）；tavily = 商业 API（需填 Key，有每日额度，用尽自动回退 bing）；duckduckgo = 部分网络不可达；searxng = 自建实例（需填基址）", "text"),
+        new("Search.DeepSeekDailyLimit", "搜索", "DeepSeek 搜索每日上限", "官方搜索接口按成功请求计费（5 元 / 1000 次），每天最多调用多少次；达到上限或调用失败自动回退 bing；0 = 不限制", "number", 0, 100000),
         new("Search.TavilyApiKey", "搜索", "Tavily API Key", "app.tavily.com 获取（tvly- 开头）；Provider 选 tavily 时使用，未填则回退 bing", "text"),
         new("Search.TavilyDailyLimit", "搜索", "Tavily 每日上限", "每日调用次数上限（按服务器本地日期，跨天自动重置）；达到上限自动回退 bing；0 = 不限制", "number", 0, 100000),
         new("Search.SearxngBaseUrl", "搜索", "SearXNG 基址", "后端选 searxng 时必填，如 https://searx.example.com（实例需开启 json 输出格式）", "text"),

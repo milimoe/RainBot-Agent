@@ -122,7 +122,8 @@ builder.Services.AddSingleton<BingSearchProvider>();
 builder.Services.AddSingleton<DuckDuckGoSearchProvider>();
 builder.Services.AddSingleton<SearxngSearchProvider>();
 builder.Services.AddSingleton<TavilySearchProvider>();
-builder.Services.AddSingleton<ISearchProvider, ConfiguredSearchProvider>(); // 按 Search.Provider 热切换（tavily 额度用尽自动回退 bing）
+builder.Services.AddSingleton<DeepSeekSearchProvider>(); // DeepSeek 官方搜索接口（/v1/tools/search，与对话共用 Key）
+builder.Services.AddSingleton<ISearchProvider, ConfiguredSearchProvider>(); // 按 Search.Provider 热切换（tavily / deepseek 额度用尽自动回退 bing）
 builder.Services.AddSingleton<WebSearchTool>();
 builder.Services.AddSingleton<OpenGraphReader>();
 builder.Services.AddSingleton<ISiteReader, BilibiliReader>();

@@ -16,7 +16,7 @@
 | 识图 | 带图消息（QQ 官方 `attachments` 中 image/*、OneBot image 消息段直链）走多模态识图：图片**下载到内存**并转 base64 data URL 内联进请求（DeepSeek 视觉格式，不落盘因此无需清理），与同一轮的文本一起交给模型理解后回复；单图 ≤8MB、单条最多 4 张、下载超时 20s；下载失败/超限/非图片自动降级纯文本，不中断回复。图片本体**不进历史与上下文**（历史里是 `[图片]` 占位），因此不会重复消耗 token；`Llm.EnableVision=false` 可整体关闭。<br>**引用（回复）消息**：官方在事件里直接下发被引用内容——`message_type=103`（引用消息）/`102`（聊天记录）时，被引用正文与附件在 `msg_elements[].content` / `.attachments`，直接取用（被引用图片同样内联识图）；只带 `message_scene.ext` 的 `ref_msg_idx`（未下发内容）时，按索引从本地历史回溯被引用那条（QQ 官方用 msg_idx，OneBot 用 `reply` 消息段的消息 id）。<br>**先发图、再 @ 机器人分析**：既不是引用也没带图时，向前回溯**触发者本人**最近一张图（窗口 `Trigger.ImageLookbackSeconds`，默认 180s，0 = 关闭；只认本人的图，不跨人取图）。图片 URL 与消息索引仅存内存，重启后回溯为空 |
 | 上下文缓存 | Block A-F 固定顺序，历史平时尾部追加；76.8k 软水位正常压缩至约 38.4k 原文，153.6k 文本输入水位兜底 |
 | 群友画像 | L0 全量画像存库不进上下文；L1 锚点 Top 5 常驻（<20 tokens）；L2 触发式召回进尾部块，下轮即弃 |
-| ReAct 工具 | `web_search`（bing / tavily / duckduckgo / searxng）、`get_user_profile`、`update_user_profile`（普通对话受每日配额限制，暖群不受限）、`at_user`（当前群活跃成员，可按昵称/短标识/完整标识选择）、管理员工具；工具轮次上限防死循环，触顶自动补一次禁用工具的收口请求 |
+| ReAct 工具 | `web_search`（bing / deepseek / tavily / duckduckgo / searxng）、`get_user_profile`、`update_user_profile`（普通对话受每日配额限制，暖群不受限）、`at_user`（当前群活跃成员，可按昵称/短标识/完整标识选择）、管理员工具；工具轮次上限防死循环，触顶自动补一次禁用工具的收口请求 |
 | 分步答复 | 一次触发可拆成多条消息：模型输出 `<seg/>` 自决分段，系统按 `MultiReply.MaxSegments`（默认 3）/ `MaxTotalChars`（默认 400）硬兜底（超出合并/截断）。工具轮里模型顺带写的话会作为前置段发出，实现「边搜边说」且**不额外调用 LLM**。段组内部按序发送、段间隔可配、首段带被动 `msg_id`、只有收口段进模型历史；暖群与随机插嘴强制单段。**人设里写「只回一次」不会覆盖此能力**：`MultiReply.Enabled` 是唯一权威开关，系统能力段固定排在人设与铁律之后且声明优先，配置关闭时直接剥离分隔符强制单段 |
 | 调研子代理 | `delegate_research` 把需要反复检索/读多个页面的子任务交给独立 LLM 会话，白名单仅 `web_search` / `open_page`（执行前二次校验，画像写入 / @ / 管理员工具一律不可达），返回压缩摘要作为 tool result 回主链路；全局 2 并发 + 独立轮次上限 + 触顶收口。独立 system/user 消息，不插入主链路 `messages[0..3]`、不写 Block C/D，因此不破坏前缀缓存 |
 | 风控 | 输入（广告/涉政/引流不回应）、输出（openid 泄露替换、单条消息 ≤2 行截断，逐段生效）、平台频控（15 qpm 留余量）、成本监控（缓存命中率 <60% 告警） |
@@ -122,9 +122,10 @@ npm run build    # 产物输出到 wwwroot/webui；Release 发布时自动执行
 | `Fun.EnableReplyYes` / `ReplyYesProbability` | true / 40 | 随机反驳是（消息=「是」时概率反驳「是你的头」） |
 | `Fun.EnableReplyNo` / `ReplyNoProbability` | true / 16 | 随机反驳不（词表抬杠，词表存于 `sayno.json` 可热更新） |
 | `SayNoPath` | sayno.json | 反驳不词表 JSON 路径（缺失自动生成默认，编辑保存即热重载） |
-| `Search.Provider` | bing | **搜索后端**：`bing` = cn.bing.com（默认，国内可直连、中文结果）/ `tavily` = 商业搜索 API（需填 Key，**有每日额度，用尽或报错自动回退 bing**）/ `duckduckgo` = html.duckduckgo.com（**部分网络不可达，如中国大陆**）/ `searxng` = 自建实例（需填基址，实例需开启 `json` 输出格式）；热改即时生效 |
+| `Search.Provider` | bing | **搜索后端**：`bing` = cn.bing.com（默认，国内可直连、中文结果）/ `deepseek` = DeepSeek 官方搜索接口（`POST /v1/tools/search`，**与对话共用 `Llm.ApiKey`**，结构化结果含长摘要，**按成功请求计费、有每日上限，用尽或报错自动回退 bing**）/ `tavily` = 商业搜索 API（需填 Key，**有每日额度，用尽或报错自动回退 bing**）/ `duckduckgo` = html.duckduckgo.com（**部分网络不可达，如中国大陆**）/ `searxng` = 自建实例（需填基址，实例需开启 `json` 输出格式）；热改即时生效 |
 | `Search.TavilyApiKey` | 空 | Tavily API Key（app.tavily.com 获取，`tvly-` 开头）；`Search.Provider=tavily` 时使用，未填则回退 bing |
 | `Search.TavilyDailyLimit` | 100 | **Tavily 每日调用上限**（按服务器本地日期，跨天自动重置；0 = 不限制）。达到上限后自动回退 bing，计数持久化在 `search_usage` 表，重启不丢 |
+| `Search.DeepSeekDailyLimit` | 200 | **DeepSeek 官方搜索每日上限**（语义同上，计数键 `deepseek` 与 Tavily 独立）。官方按成功请求计费 5 元 / 1000 次，达到上限或鉴权/余额/网络失败均回退 bing |
 | `Search.SearxngBaseUrl` | 空 | SearXNG 实例基址（如 https://searx.example.com），`Search.Provider=searxng` 时必填 |
 | `Search.TimeoutSeconds` | 15 | 单次搜索超时（秒）：网络不通时快速失败，避免拖住整条回复 |
 | `Search.MaxResults` | 3 | 进上下文的搜索结果条数 |
@@ -246,7 +247,7 @@ WarmupScheduler（30s 扫描）──▶ 密度/沉默/频控判定 ──▶ �
 | 缓存命中率 ≥ 90%（正常模式） | BlockComposer 前缀稳定（测试 `上下文组装_前缀稳定` 断言 A/B+C+D 不变）；`/admin stats` 与日志可查实时命中率 |
 | @响应率 > 95%（扣除冷却） | 双事件去重（@/全量同 msg_id 协调，@ 语义优先）+ 冷却期队列化，被动触发链路全覆盖；测试覆盖冷却边界与双事件到达顺序 |
 | 暖群自然度 ≥ 60% | 决策 Prompt（Block F 暖群提示：话题/情绪）+ 互动增强（锚点 @ 仅在 30 分钟活跃窗口内） |
-| 搜索可用率 | 默认后端 `bing`（cn.bing.com 国内可直连，实测可解析）；可选 `tavily`（结构化结果、无需反爬对抗）并设**每日调用上限**，达到上限或调用失败（鉴权/限流/网络）**自动回退 bing**，不会因额度耗尽而搜不出结果；后端不可达/超时/被反爬均有明确 Warn 日志（含状态码、响应长度与文本片段）；失败 60s 短路避免每次卡住；10 分钟话题缓存 |
+| 搜索可用率 | 默认后端 `bing`（cn.bing.com 国内可直连，实测可解析）；可选 `deepseek`（官方自研搜索接口，结构化结果 + 长摘要，复用对话 Key，无需额外签约）与 `tavily`（结构化结果、无需反爬对抗），均设**每日调用上限**，达到上限或调用失败（鉴权/限流/网络）**自动回退 bing**，不会因额度耗尽而搜不出结果；后端不可达/超时/被反爬均有明确 Warn 日志（含状态码、响应长度与文本片段）；失败 60s 短路避免每次卡住；10 分钟话题缓存 |
 | 153k 水位不崩溃不死循环 | WatermarkManager 在裁剪前检查历史软水位，正常压缩保留近期原文；最终请求超限保护及应急降级保留 |
 
 ## 测试

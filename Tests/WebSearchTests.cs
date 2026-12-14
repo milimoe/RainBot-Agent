@@ -34,6 +34,11 @@ public class WebSearchTests
         sp.GetRequiredService<IHttpClientFactory>(),
         sp.GetRequiredService<ILogger<TavilySearchProvider>>());
 
+    private static DeepSeekSearchProvider DeepSeekOf(ServiceProvider sp) => new(
+        sp.GetRequiredService<RuntimeConfig>(),
+        sp.GetRequiredService<IHttpClientFactory>(),
+        sp.GetRequiredService<ILogger<DeepSeekSearchProvider>>());
+
     /// <summary>按真实装配方式构造路由（含额度计数所需的 Database）</summary>
     private static ConfiguredSearchProvider RouterOf(ServiceProvider sp)
     {
@@ -44,6 +49,7 @@ public class WebSearchTests
             new DuckDuckGoSearchProvider(config, sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILogger<DuckDuckGoSearchProvider>>()),
             new SearxngSearchProvider(config, sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILogger<SearxngSearchProvider>>()),
             TavilyOf(sp),
+            DeepSeekOf(sp),
             sp.GetRequiredService<Services.Storage.Database>(),
             sp.GetRequiredService<ILogger<ConfiguredSearchProvider>>());
     }
@@ -358,5 +364,155 @@ public class WebSearchTests
         string second = await tool.SearchAsync(" 今天天气 ");
         Assert.Equal(first, second);
         Assert.Equal(1, calls);
+    }
+
+    // ---------- DeepSeek 官方搜索接口（/v1/tools/search） ----------
+
+    private static string DeepSeekSearchJson(params (string Title, string Url, string Summary)[] items)
+        => JsonSerializer.Serialize(new
+        {
+            results = items.Select(i => new
+            {
+                rerank_score = 2.4,
+                title = i.Title,
+                url = i.Url,
+                snippet = "短摘要",
+                summary = i.Summary,
+                content = "",
+                site_name = "示例站点",
+                site_icon = (string?)null,
+                date = (string?)null,
+                authority = 3
+            }).ToArray()
+        });
+
+    /// <summary>官方搜索接口：复用 Llm 的 BaseUrl / ApiKey，解析 title+url，摘要优先取 summary</summary>
+    [Fact]
+    public async Task DeepSeek搜索_复用对话Key并解析结果()
+    {
+        string path = "";
+        string auth = "";
+        string bodyText = "";
+        ServiceProvider sp = await TestHost.BuildReadyAsync(req =>
+        {
+            path = req.RequestUri!.AbsolutePath;
+            auth = req.Headers.Authorization?.ToString() ?? "";
+            bodyText = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(DeepSeekSearchJson(("官方结果", "https://a.example.com", "长摘要内容")), Encoding.UTF8, "application/json")
+            };
+        });
+        var config = sp.GetRequiredService<RuntimeConfig>();
+        config.Config.Llm.ApiKey = "sk-test-key";
+        await config.SetAsync("Search.Provider", "deepseek");
+        var db = sp.GetRequiredService<Services.Storage.Database>();
+
+        List<SearchResult> results = await RouterOf(sp).SearchAsync("deepseek 搜索", 3);
+
+        Assert.Equal("/v1/tools/search", path);
+        Assert.Equal("Bearer sk-test-key", auth);
+        Assert.Contains("\"query\":", bodyText);
+        Assert.Contains("\\u641C\\u7D22", bodyText); // 「搜索」被默认转义，确认 query 已带上
+        Assert.Contains("\"need_content\":false", bodyText);
+        Assert.Equal("官方结果", results[0].Title);
+        Assert.Equal("https://a.example.com", results[0].Url);
+        Assert.Equal("长摘要内容", results[0].Snippet); // 优先 summary
+        Assert.Equal(1, await db.GetSearchUsageAsync("deepseek", Today));
+    }
+
+    [Fact]
+    public async Task DeepSeek搜索_达到每日上限_回退bing()
+    {
+        int deepseekCalls = 0;
+        string requested = "";
+        ServiceProvider sp = await TestHost.BuildReadyAsync(req =>
+        {
+            requested = req.RequestUri!.Host;
+            if (requested == "api.deepseek.com")
+            {
+                deepseekCalls++;
+            }
+            return requested == "api.deepseek.com"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(DeepSeekSearchJson(("T", "https://t.example.com", "S")), Encoding.UTF8, "application/json") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(BingHtml, Encoding.UTF8, "text/html") };
+        });
+        var config = sp.GetRequiredService<RuntimeConfig>();
+        config.Config.Llm.ApiKey = "sk-test-key";
+        await config.SetAsync("Search.Provider", "deepseek");
+        await config.SetAsync("Search.DeepSeekDailyLimit", "2");
+        var db = sp.GetRequiredService<Services.Storage.Database>();
+        await db.SetSearchUsageAsync("deepseek", Today, 2); // 今日已用满
+
+        List<SearchResult> results = await RouterOf(sp).SearchAsync("天气", 3);
+
+        Assert.Equal(0, deepseekCalls);
+        Assert.Contains("cn.bing.com", requested);
+        Assert.NotEmpty(results);
+    }
+
+    /// <summary>余额不足（402）：回退 bing，并把当日标记为不可用（之后不再白跑请求）</summary>
+    [Fact]
+    public async Task DeepSeek搜索_余额不足_回退bing并标记当日用尽()
+    {
+        int deepseekCalls = 0;
+        ServiceProvider sp = await TestHost.BuildReadyAsync(req =>
+        {
+            if (req.RequestUri!.Host == "api.deepseek.com")
+            {
+                deepseekCalls++;
+                return new HttpResponseMessage(HttpStatusCode.PaymentRequired)
+                {
+                    Content = new StringContent("""{"error":{"message":"Insufficient Balance","type":"invalid_request_error","param":null,"code":"invalid_request_error"}}""", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(BingHtml, Encoding.UTF8, "text/html") };
+        });
+        var config = sp.GetRequiredService<RuntimeConfig>();
+        config.Config.Llm.ApiKey = "sk-test-key";
+        await config.SetAsync("Search.Provider", "deepseek");
+        await config.SetAsync("Search.DeepSeekDailyLimit", "50");
+        var db = sp.GetRequiredService<Services.Storage.Database>();
+        var router = RouterOf(sp);
+
+        List<SearchResult> first = await router.SearchAsync("天气", 3);
+        Assert.Equal(1, deepseekCalls);
+        Assert.NotEmpty(first);
+        Assert.True(await db.GetSearchUsageAsync("deepseek", Today) >= 50);
+
+        await router.SearchAsync("另一件事", 3);
+        Assert.Equal(1, deepseekCalls); // 当日不再尝试
+    }
+
+    [Fact]
+    public async Task DeepSeek搜索_未配置Key_回退bing()
+    {
+        int deepseekCalls = 0;
+        ServiceProvider sp = await TestHost.BuildReadyAsync(req =>
+        {
+            if (req.RequestUri!.Host == "api.deepseek.com")
+            {
+                deepseekCalls++;
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(BingHtml, Encoding.UTF8, "text/html") };
+        });
+        var config = sp.GetRequiredService<RuntimeConfig>();
+        config.Config.Llm.ApiKey = "";
+        await config.SetAsync("Search.Provider", "deepseek");
+
+        List<SearchResult> results = await RouterOf(sp).SearchAsync("天气", 3);
+
+        Assert.Equal(0, deepseekCalls);
+        Assert.NotEmpty(results);
+    }
+
+    [Fact]
+    public void DeepSeek搜索_超长query按字符截断到128()
+    {
+        string clamped = DeepSeekSearchProvider.ClampQuery(new string('雨', 200));
+        Assert.Equal(128, clamped.Length);
+
+        string withEmoji = DeepSeekSearchProvider.ClampQuery(string.Concat(Enumerable.Repeat("🌧", 200)));
+        Assert.Equal(128, withEmoji.EnumerateRunes().Count()); // 不切坏代理对
     }
 }
