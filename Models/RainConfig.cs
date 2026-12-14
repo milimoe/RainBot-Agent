@@ -154,6 +154,16 @@ public class PageConfig
     /// 留空时自动调用 B 站 spi 接口免登录领取 buvid3/buvid4 并缓存 24 小时。
     /// </summary>
     public string BilibiliCookies { get; set; } = "";
+
+    /// <summary>
+    /// 直连读取失败（需要登录、靠脚本渲染、被反爬拦截）时改用 DeepSeek 官方抓取接口
+    /// （/v1/tools/fetch，服务端渲染并返回 Markdown），与对话共用 Llm.ApiKey。
+    /// 按成功请求计费（5 元 / 1000 次），默认关闭。风控与策略拦截的站点不参与兜底。
+    /// </summary>
+    public bool DeepSeekFetchFallback { get; set; } = false;
+
+    /// <summary>DeepSeek 官方抓取每日调用上限（按服务器本地日期计，跨天重置；0 = 不限制）</summary>
+    public int DeepSeekFetchDailyLimit { get; set; } = 200;
 }
 
 /// <summary>

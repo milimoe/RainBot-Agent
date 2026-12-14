@@ -137,6 +137,7 @@ builder.Services.AddSingleton<SiteReaderRegistry>();
 builder.Services.AddSingleton<BilibiliLoginService>();
 builder.Services.AddSingleton<BilibiliCookieProvider>(); // 手动 / 扫码凭据与设备 Cookie
 builder.Services.AddSingleton<PageReaderHttp>();
+builder.Services.AddSingleton<DeepSeekPageFetcher>(); // 直连失败时的官方抓取兜底（/v1/tools/fetch，默认关闭）
 builder.Services.AddSingleton<PageService>();
 builder.Services.AddSingleton<PageTools>();
 builder.Services.AddSingleton<ProfileTools>();

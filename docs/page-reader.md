@@ -27,7 +27,9 @@ B 站返回 HTTP 412 或错误码 -352/-412 时，读取结果为 `risk` 状态�
   "CacheMinutes": 10,
   "MaxResponseKb": 512,
   "MaxChars": 400,
-  "BilibiliCookies": ""
+  "BilibiliCookies": "",
+  "DeepSeekFetchFallback": false,
+  "DeepSeekFetchDailyLimit": 200
 }
 ```
 
@@ -38,6 +40,8 @@ B 站返回 HTTP 412 或错误码 -352/-412 时，读取结果为 `risk` 状态�
 `SendParsedContent` 默认开启：B 站预处理完成后，仅对本批新消息自身携带的链接发送卡片，按实际来源消息合并成功资料并关联原消息，无需 LLM 调用工具。Markdown 模式使用标题、引用正文和原链接，否则发送纯文本。正文总上限 1800 字符，超出标记截断；不受 LLM 两行限制。只包含实际视频元信息，仍标注未观看视频；失败项不进入成功卡片，但本批新消息的 `risk` 风控项按上文兜底逻辑额外发送。引用回复与后续单独追问不重复出卡，也不重复发风控提示。关闭本项只关闭资料消息，资料仍注入本轮上下文。LLM 原回复流程保留，`open_page` 工具调用不额外发送。
 
 直接发送现使用视频卡片：Markdown 模式展示封面、播放/弹幕/点赞、时长、UP 主、北京时间发布日期、标题、实际简介，以及「立即播放」「原网页」链接。封面只接受 B 站 `*.hdslb.com` 的 HTTPS 地址；机器人不下载封面，QQ 平台按 [Markdown 图片协议](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/type/markdown.html) 转存显示。普通文本模式不嵌入图片；多链接分摊预算，空间不足时省略封面。没有字幕或视频内容，因此不生成视频 AI 总结。模型侧仍保留未观看视频的说明，卡片数据不注入模型文本。
+
+直连读取只取静态 HTML 的标题与摘要，遇到需要登录、靠脚本渲染或被反爬拦截的页面会返回 `unavailable`。开启 `DeepSeekFetchFallback` 后，此类失败改由 DeepSeek 官方抓取接口（`POST /v1/tools/fetch`，与对话共用 `Llm.ApiKey`）服务端渲染并返回 Markdown 正文，标题与正文（上限 4000 字，下游再按 `MaxChars` 截断）填入原结果。该接口按成功请求计费（5 元 / 1000 次），`DeepSeekFetchDailyLimit` 限制每日调用次数（0 = 不限制），401/402 会标记当日不可用。`blocked`（策略禁止的站点）和 B 站 `risk` 不参与兜底，避免绕过既定站点策略；兜底失败或超时一律保留直连的失败结果。
 
 后续定制读取器实现 `ISiteReader` 并注册到依赖注入；注册表优先使用第一个匹配的定制读取器，否则使用 `OpenGraphReader`。站点专用 API 应继续复用同等安全的网络读取边界。
 

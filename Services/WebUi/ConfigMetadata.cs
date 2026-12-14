@@ -26,6 +26,8 @@ public static class ConfigMetadata
         new("Page.CacheMinutes", "页面读取", "页面缓存（分钟）", "成功结果缓存时长；失败仅按当前链接缓存 60 秒", "number", 1, 1440),
         new("Page.MaxResponseKb", "页面读取", "页面大小上限（KB）", "解压后的单次响应体上限；HTML 页面或受支持站点的 JSON 接口", "number", 1, 2048),
         new("Page.MaxChars", "页面读取", "摘要字符上限", "open_page 返回摘要的长度，标题和状态另计", "number", 100, 800),
+        new("Page.DeepSeekFetchFallback", "页面读取", "官方抓取兜底", "直连读取失败（需登录 / 靠脚本渲染 / 被反爬）时改用 DeepSeek 官方抓取接口补 Markdown 正文；与对话共用 Llm.ApiKey，按成功请求计费，默认关闭", "bool"),
+        new("Page.DeepSeekFetchDailyLimit", "页面读取", "官方抓取每日上限", "官方抓取接口每天最多调用多少次（按服务器本地日期，跨天重置）；0 = 不限制", "number", 0, 100000),
         // ---------- LLM ----------
         new("Llm.BaseUrl", "LLM", "接口地址", "DeepSeek API 地址（OpenAI 兼容）", "text"),
         new("Llm.ApiKey", "LLM", "API Key", "DeepSeek API Key（推荐用环境变量 RAIN__LLM__APIKEY 注入）", "secret"),
