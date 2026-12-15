@@ -142,6 +142,7 @@ builder.Services.AddSingleton<PageService>();
 builder.Services.AddSingleton<PageTools>();
 builder.Services.AddSingleton<ProfileTools>();
 builder.Services.AddSingleton<AdminTools>();
+builder.Services.AddSingleton<RainBot.Services.Voice.TtsService>(); // 语音合成（DeepSeek 官方 TTS / OpenAI 兼容）
 
 // ---------- 风控与命令 ----------
 builder.Services.AddSingleton<InputFilter>();

@@ -119,6 +119,16 @@ public static class ConfigMetadata
         new("Search.SearxngBaseUrl", "搜索", "SearXNG 基址", "后端选 searxng 时必填，如 https://searx.example.com（实例需开启 json 输出格式）", "text"),
         new("Search.TimeoutSeconds", "搜索", "搜索超时（秒）", "单次搜索超时；网络不通时快速失败，避免拖住整条回复", "number", 3, 60),
         new("Search.MaxResults", "搜索", "结果条数", "进上下文的搜索结果条数", "number", 1, 8),
+        // ---------- 语音 ----------
+        new("Voice.Enabled", "语音", "语音消息（send_voice）", "开启后模型可调用 send_voice 把一句话合成语音发到聊天；工具在启动时注册，修改后需重启生效", "bool"),
+        new("Voice.Provider", "语音", "TTS 后端", "deepseek = DeepSeek 官方语音合成（默认，复用 Llm.ApiKey，3 元 / 万字符）；openai = OpenAI 兼容 /v1/audio/speech（填下方基址 / Key / 模型 / 音色，可接 OpenAI、硅基流动等）", "text"),
+        new("Voice.DeepSeekVoice", "语音", "DeepSeek 音色", "stella = 女声（默认）；tide = 男声", "text"),
+        new("Voice.BaseUrl", "语音", "兼容接口基址", "仅 Provider=openai 时使用，含版本号，如 https://api.openai.com/v1 或 https://api.siliconflow.cn/v1", "text"),
+        new("Voice.ApiKey", "语音", "兼容接口 API Key", "仅 Provider=openai 时使用（第三方服务的 Key，如 sk- 开头）", "secret"),
+        new("Voice.Model", "语音", "兼容接口模型", "仅 Provider=openai 时使用，如 tts-1 / gpt-4o-mini-tts / FunAudioLLM/CosyVoice2-0.5B", "text"),
+        new("Voice.VoiceName", "语音", "兼容接口音色", "仅 Provider=openai 时使用，如 alloy / nova / FunAudioLLM/CosyVoice2-0.5B:alex", "text"),
+        new("Voice.MaxChars", "语音", "单条语音字数上限", "超过上限时返回错误让模型缩短，不会静默截断（约 30 秒语音 ≈ 120 字）", "number", 10, 1000),
+        new("Voice.DailyLimit", "语音", "每日语音次数上限", "每天最多合成多少次语音（按服务器本地日期，跨天重置）；0 = 不限制", "number", 0, 100000),
 
         // ---------- 通用 ----------
         new("PublicBaseUrl", "通用", "公网域名", "静态资源基址（如 https://bot.example.com），只需设置一次；OSM 梗图等自动以「域名 + wwwroot 相对路径」对外提供，留空则相关功能禁用", "text"),

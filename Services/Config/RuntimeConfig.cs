@@ -142,7 +142,8 @@ public class RuntimeConfig
         }
         return result;
     }
-    private static string LogValue(string key, string? value) => NormalizeKey(key) == NormalizeKey("Page.BilibiliCookies") ? "[已隐藏]" : value ?? "";
+    private static string LogValue(string key, string? value) => NormalizeKey(key) == NormalizeKey("Page.BilibiliCookies") ? "[已隐藏]"
+        : NormalizeKey(key) == NormalizeKey("Voice.ApiKey") ? "[已隐藏]" : value ?? "";
 
     /// <summary>管理员 OpenID 列表（配置 + 数据库动态维护）。
     /// 旧版全局管理员：管理员已改为按机器人实例维护（BotInstanceStore），此列表保留只读兼容兜底。</summary>
@@ -263,6 +264,15 @@ public class RuntimeConfig
                 case "Search.DeepSeekDailyLimit": _config.Search.DeepSeekDailyLimit = ParseNonNegativeInt(value, nameof(_config.Search.DeepSeekDailyLimit)); return true;
                 case "Search.TimeoutSeconds": _config.Search.TimeoutSeconds = ParseInt(value, nameof(_config.Search.TimeoutSeconds)); return true;
                 case "Search.MaxResults": _config.Search.MaxResults = ParseInt(value, nameof(_config.Search.MaxResults)); return true;
+                case "Voice.Enabled": _config.Voice.Enabled = ParseBool(value, nameof(_config.Voice.Enabled)); return true;
+                case "Voice.Provider": _config.Voice.Provider = value.Trim().ToLowerInvariant(); return true;
+                case "Voice.DeepSeekVoice": _config.Voice.DeepSeekVoice = value.Trim(); return true;
+                case "Voice.BaseUrl": _config.Voice.BaseUrl = value.Trim(); return true;
+                case "Voice.ApiKey": _config.Voice.ApiKey = value.Trim(); return true;
+                case "Voice.Model": _config.Voice.Model = value.Trim(); return true;
+                case "Voice.VoiceName": _config.Voice.VoiceName = value.Trim(); return true;
+                case "Voice.MaxChars": _config.Voice.MaxChars = ParseInt(value, nameof(_config.Voice.MaxChars)); return true;
+                case "Voice.DailyLimit": _config.Voice.DailyLimit = ParseNonNegativeInt(value, nameof(_config.Voice.DailyLimit)); return true;
                 case "MarkdownReply": _config.MarkdownReply = ParseBool(value, nameof(_config.MarkdownReply)); return true;
                 case "MultiReply.Enabled": _config.MultiReply.Enabled = ParseBool(value, nameof(_config.MultiReply.Enabled)); return true;
                 case "MultiReply.MaxSegments": _config.MultiReply.MaxSegments = ParseInt(value, nameof(_config.MultiReply.MaxSegments)); return true;
@@ -389,7 +399,9 @@ public class RuntimeConfig
         "MultiReply.Enabled", "MultiReply.MaxSegments", "MultiReply.SegmentGapSeconds", "MultiReply.MaxTotalChars",
         "SubAgent.Enabled", "SubAgent.MaxRounds", "SubAgent.MaxResultChars",
         "Search.Provider", "Search.SearxngBaseUrl", "Search.TavilyApiKey", "Search.TavilyDailyLimit",
-        "Search.DeepSeekDailyLimit", "Search.TimeoutSeconds", "Search.MaxResults"
+        "Search.DeepSeekDailyLimit", "Search.TimeoutSeconds", "Search.MaxResults",
+        "Voice.Enabled", "Voice.Provider", "Voice.DeepSeekVoice", "Voice.BaseUrl", "Voice.ApiKey",
+        "Voice.Model", "Voice.VoiceName", "Voice.MaxChars", "Voice.DailyLimit"
     ];
 }
 

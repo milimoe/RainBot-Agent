@@ -87,6 +87,9 @@ public class RainConfig
 
     /// <summary>调研子代理（delegate_research 工具）配置。</summary>
     public SubAgentConfig SubAgent { get; set; } = new();
+
+    /// <summary>语音消息：TTS 合成 + send_voice 工具。</summary>
+    public VoiceConfig Voice { get; set; } = new();
 }
 
 /// <summary>
@@ -199,6 +202,42 @@ public class SearchConfig
 
     /// <summary>进上下文的搜索结果条数</summary>
     public int MaxResults { get; set; } = 3;
+}
+
+/// <summary>
+/// 语音消息（send_voice 工具）配置。
+/// 默认后端为 DeepSeek 官方语音合成接口（POST {Llm.BaseUrl}/v1/tools/tts，与对话共用 Llm.ApiKey，
+/// 按计费字符收费：每万字符 3 元，限时 5 折）；也可切换为 OpenAI 兼容的 /v1/audio/speech
+/// （自填 BaseUrl / ApiKey / 模型 / 音色，可接 OpenAI、硅基流动等第三方服务）。
+/// </summary>
+public class VoiceConfig
+{
+    /// <summary>语音功能总开关：开启后才注册 send_voice 工具（启动时注册，修改需重启生效）。</summary>
+    public bool Enabled { get; set; } = false;
+
+    /// <summary>TTS 后端：deepseek（默认，官方接口，复用 Llm.ApiKey）/ openai（OpenAI 兼容 /v1/audio/speech）</summary>
+    public string Provider { get; set; } = "deepseek";
+
+    /// <summary>DeepSeek 官方音色：stella（女声，默认）/ tide（男声）</summary>
+    public string DeepSeekVoice { get; set; } = "stella";
+
+    /// <summary>OpenAI 兼容接口基址（含版本号），如 https://api.openai.com/v1 或 https://api.siliconflow.cn/v1</summary>
+    public string BaseUrl { get; set; } = "https://api.openai.com/v1";
+
+    /// <summary>OpenAI 兼容接口的 API Key（仅 Provider=openai 时使用）</summary>
+    public string ApiKey { get; set; } = "";
+
+    /// <summary>OpenAI 兼容接口的模型名，如 tts-1 / gpt-4o-mini-tts / FunAudioLLM/CosyVoice2-0.5B</summary>
+    public string Model { get; set; } = "tts-1";
+
+    /// <summary>OpenAI 兼容接口的音色名，如 alloy / FunAudioLLM/CosyVoice2-0.5B:alex</summary>
+    public string VoiceName { get; set; } = "alloy";
+
+    /// <summary>单条语音最多朗读的字符数（超出返回错误让模型缩短，不静默截断）</summary>
+    public int MaxChars { get; set; } = 120;
+
+    /// <summary>每日语音合成次数上限（按服务器本地日期计，跨天重置；0 = 不限制）</summary>
+    public int DailyLimit { get; set; } = 100;
 }
 
 public class LlmConfig
