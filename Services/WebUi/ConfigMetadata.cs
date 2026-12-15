@@ -120,7 +120,7 @@ public static class ConfigMetadata
         new("Search.TimeoutSeconds", "搜索", "搜索超时（秒）", "单次搜索超时；网络不通时快速失败，避免拖住整条回复", "number", 3, 60),
         new("Search.MaxResults", "搜索", "结果条数", "进上下文的搜索结果条数", "number", 1, 8),
         // ---------- 语音 ----------
-        new("Voice.Enabled", "语音", "语音消息（send_voice）", "开启后模型可调用 send_voice 把一句话合成语音发到聊天；工具在启动时注册，修改后需重启生效", "bool"),
+        new("Voice.Enabled", "语音", "语音消息（send_voice）", "开启后模型可调用 send_voice 把一句话合成语音发到聊天；是否发语音由模型根据聊天内容自主判断（无概率/关键词门槛）；工具在启动时注册，修改后需重启生效", "bool"),
         new("Voice.Provider", "语音", "TTS 后端", "deepseek = DeepSeek 官方语音合成（默认，复用 Llm.ApiKey，3 元 / 万字符）；openai = OpenAI 兼容 /v1/audio/speech（填下方基址 / Key / 模型 / 音色，可接 OpenAI、硅基流动等）", "text"),
         new("Voice.DeepSeekVoice", "语音", "DeepSeek 音色", "stella = 女声（默认）；tide = 男声", "text"),
         new("Voice.BaseUrl", "语音", "兼容接口基址", "仅 Provider=openai 时使用，含版本号，如 https://api.openai.com/v1 或 https://api.siliconflow.cn/v1", "text"),

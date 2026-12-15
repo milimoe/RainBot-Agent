@@ -22,8 +22,11 @@ public sealed class VoiceTools(TtsService tts, SendQueue queue, RuntimeConfig co
         if (!_config.Config.Voice.Enabled) return;
         int maxChars = Math.Clamp(_config.Config.Voice.MaxChars, 10, 1000);
         registry.RegisterExternal("send_voice",
-            $"把一句话合成为语音，作为一条语音消息直接发到当前聊天（真人语音条）。被要求发语音、用声音回答、念一句时使用。" +
-            $"text 要口语化、不超过 {maxChars} 字；语音发出后不要再用文字重复同一段话，也不要重复调用本工具。",
+            $"把一句话合成语音，作为一条语音消息直接发到当前聊天（真人语音条）。" +
+            $"是否发语音由你根据聊天内容自行判断，不必等别人明确要求：被要求发语音/用声音回答时当然要用，" +
+            $"其他时候只要这句话用声音说比打字更自然（如道晚安、安慰哄人、撒娇卖萌、道谢、念一句短句），也可以主动发。" +
+            $"纯信息问答、查资料结果、需要分点或较长的说明仍用文字，别为了发而发、别连续刷语音。" +
+            $"text 要口语化，不超过 {maxChars} 字；语音发出后不要再用文字重复同一段话，也不要重复调用本工具。",
             new JsonObject
             {
                 ["type"] = "object",
@@ -55,7 +58,7 @@ public sealed class VoiceTools(TtsService tts, SendQueue queue, RuntimeConfig co
                 Audio = result.Audio,
                 AudioFormat = "wav"
             });
-            return "语音已发送到聊天。若没有别的补充，本轮可以不再输出文字；不要重复调用 send_voice 发送同一句。";
+            return "语音已发送，对方已收到语音条。无需再说明「我发了语音」；如没有别的补充，本轮直接输出 (empty) 结束，不要再用文字重复这段内容或重复调用 send_voice。";
         });
     }
 }

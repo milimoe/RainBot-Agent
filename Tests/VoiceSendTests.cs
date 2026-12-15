@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using RainBot.Models;
 using RainBot.Services.Bots;
 using RainBot.Services.Config;
+using RainBot.Services.Llm;
 using RainBot.Services.OneBot;
 using RainBot.Services.QQ;
 using RainBot.Services.Tools;
@@ -317,6 +318,23 @@ public class VoiceSendTests
         Assert.Contains("语音发送失败", result);
         Assert.Contains("审核", result);
         Assert.Empty(queue.PeekPendingForTest());
+    }
+
+    [Fact]
+    public async Task send_voice工具_描述鼓励按聊天内容自主判断()
+    {
+        ServiceProvider sp = await TestHost.BuildReadyAsync();
+        RuntimeConfig config = sp.GetRequiredService<RuntimeConfig>();
+        config.Config.Voice.Enabled = true;
+        ToolRegistry registry = sp.GetRequiredService<ToolRegistry>();
+        new VoiceTools(
+            new TtsService(config, sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<Services.Storage.Database>(), NullLogger<TtsService>.Instance),
+            sp.GetRequiredService<SendQueue>(), config).Register(registry);
+
+        ToolDef def = Assert.Single(registry.GetToolDefs(), t => t.Function.Name == "send_voice");
+        Assert.Contains("自行判断", def.Function.Description);
+        Assert.Contains("晚安", def.Function.Description);
+        Assert.Contains("仍用文字", def.Function.Description);
     }
 
     [Fact]
