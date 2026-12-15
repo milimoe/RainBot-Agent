@@ -111,6 +111,7 @@ public static class OneBotMessage
     public const string TypeAt = "at";
     public const string TypeReply = "reply";
     public const string TypeImage = "image";
+    public const string TypeRecord = "record";
 
     /// <summary>把 message 字段（字符串或消息段数组）解析为消息段列表</summary>
     public static List<OneBotSegment> Parse(JsonElement message)
@@ -264,6 +265,9 @@ public static class OneBotMessage
     public static object Reply(string id) => new { type = TypeReply, data = new { id } };
 
     public static object Image(string file) => new { type = TypeImage, data = new { file } };
+
+    /// <summary>语音消息段（NapCat / LLOneBot 等实现接受 base64:// 或 URL；转码支持取决于实现）</summary>
+    public static object Record(string file) => new { type = TypeRecord, data = new { file } };
 
     /// <summary>
     /// 组装发送消息体：可选 [回复引用] + [艾特] + [文本]。

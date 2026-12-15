@@ -63,6 +63,11 @@ public class OneBotSender(OneBotManager manager, ILogger<OneBotSender> logger) :
 
     private static List<object> BuildMessage(BotSendRequest request)
     {
+        if (request.Audio is { Length: > 0 })
+        {
+            // 语音：OneBot record 段，file 用 base64:// 传字节；能否转成 QQ 语音取决于 OneBot 实现
+            return [OneBotMessage.Record("base64://" + Convert.ToBase64String(request.Audio))];
+        }
         if (!string.IsNullOrWhiteSpace(request.ImageUrl))
         {
             // OSM 梗图等：OneBot 用 image 段，file 填可访问的 URL

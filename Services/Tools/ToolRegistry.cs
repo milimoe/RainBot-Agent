@@ -219,6 +219,13 @@ public class ToolExecutionContext
 {
     public bool IsPrivate { get; init; }
     public string? RequestedAtUserId { get; set; }
+
+    /// <summary>本轮触发所属机器人实例 Id（工具发独立消息时用于选发送器）</summary>
+    public string BotId { get; init; } = "";
+
+    /// <summary>本轮被动回复引用的原消息 ID（工具发独立消息时复用，避免占用主动消息额度）</summary>
+    public string? ReplyMsgId { get; init; }
+
     public required string GroupOpenId { get; init; }
     public string? SenderOpenId { get; init; }
     public required bool IsAdmin { get; init; }

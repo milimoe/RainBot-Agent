@@ -103,7 +103,9 @@ public class WorkflowRunner(
                 IsPrivate = ctx.IsPrivate,
                 SenderOpenId = ctx.SenderOpenId,
                 IsAdmin = isAdmin,
-                AllowProfileUpdate = ctx.AllowProfileUpdate
+                AllowProfileUpdate = ctx.AllowProfileUpdate,
+                BotId = ctx.BotId,
+                ReplyMsgId = replyMsgId
             };
 
             // LLM 无内容可说（空输出/调用失败）时一律静默跳过，任何触发类型都不发

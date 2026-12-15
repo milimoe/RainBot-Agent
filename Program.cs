@@ -143,6 +143,7 @@ builder.Services.AddSingleton<PageTools>();
 builder.Services.AddSingleton<ProfileTools>();
 builder.Services.AddSingleton<AdminTools>();
 builder.Services.AddSingleton<RainBot.Services.Voice.TtsService>(); // 语音合成（DeepSeek 官方 TTS / OpenAI 兼容）
+builder.Services.AddSingleton<RainBot.Services.Voice.VoiceTools>(); // send_voice 工具（Voice.Enabled 时注册）
 
 // ---------- 风控与命令 ----------
 builder.Services.AddSingleton<InputFilter>();
@@ -198,6 +199,7 @@ using (IServiceScope scope = app.Services.CreateScope())
     _ = scope.ServiceProvider.GetRequiredService<PromptSettingsService>().Current;
     scope.ServiceProvider.GetRequiredService<AdminTools>().Register(registry);
     scope.ServiceProvider.GetRequiredService<PageTools>().Register(registry);
+    scope.ServiceProvider.GetRequiredService<RainBot.Services.Voice.VoiceTools>().Register(registry);
 
     // 调研子代理：白名单只允许 web_search / open_page，结果作为 tool result 回注主链路
     SubAgentService subAgent = scope.ServiceProvider.GetRequiredService<SubAgentService>();

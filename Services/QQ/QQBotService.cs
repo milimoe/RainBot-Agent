@@ -158,19 +158,43 @@ public class QQBotService(BotConfigService botConfigService, ILogger<QQBotServic
     }
 
     /// <summary>上传群媒体（图片等，保留参考项目能力）</summary>
-    public async Task<UploadMediaResult> UploadGroupMediaAsync(string groupOpenId, int fileType, string url, QqOfficialConfig? credentials = null)
-    {
-        BotConfig config = ResolveCredentials(credentials);
-        Dictionary<string, object> requestBody = new()
+    public Task<UploadMediaResult> UploadGroupMediaAsync(string groupOpenId, int fileType, string url, QqOfficialConfig? credentials = null)
+        => UploadMediaAsync($"/v2/groups/{groupOpenId}/files", new Dictionary<string, object>
         {
             { "file_type", fileType },
             { "url", url },
             { "srv_send_msg", false }
-        };
+        }, url, credentials);
+
+    /// <summary>
+    /// 群聊二进制直传（file_data 为 base64，官方上限 5MB）：图片/语音等本地生成的媒体走这里。
+    /// </summary>
+    public Task<UploadMediaResult> UploadGroupMediaBytesAsync(string groupOpenId, int fileType, byte[] data, string fileName, QqOfficialConfig? credentials = null)
+        => UploadMediaAsync($"/v2/groups/{groupOpenId}/files", new Dictionary<string, object>
+        {
+            { "file_type", fileType },
+            { "file_name", fileName },
+            { "file_data", Convert.ToBase64String(data) },
+            { "srv_send_msg", false }
+        }, fileName, credentials);
+
+    /// <summary>单聊二进制直传（与群聊接口隔离，上传所得 file_info 只能用于单聊消息）</summary>
+    public Task<UploadMediaResult> UploadUserMediaBytesAsync(string userOpenId, int fileType, byte[] data, string fileName, QqOfficialConfig? credentials = null)
+        => UploadMediaAsync($"/v2/users/{userOpenId}/files", new Dictionary<string, object>
+        {
+            { "file_type", fileType },
+            { "file_name", fileName },
+            { "file_data", Convert.ToBase64String(data) },
+            { "srv_send_msg", false }
+        }, fileName, credentials);
+
+    private async Task<UploadMediaResult> UploadMediaAsync(string path, Dictionary<string, object> requestBody, string source, QqOfficialConfig? credentials = null)
+    {
+        BotConfig config = ResolveCredentials(credentials);
         string json;
         using (StringContent content = new(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json"))
         {
-            HttpRequestMessage request = new(HttpMethod.Post, $"{config.ApiHost}/v2/groups/{groupOpenId}/files")
+            HttpRequestMessage request = new(HttpMethod.Post, $"{config.ApiHost}{path}")
             {
                 Content = content
             };
@@ -179,7 +203,7 @@ public class QQBotService(BotConfigService botConfigService, ILogger<QQBotServic
             if (!response.IsSuccessStatusCode)
             {
                 string errorBody = await response.Content.ReadAsStringAsync();
-                string error = $"状态码：{response.StatusCode}，错误信息：{errorBody}，多媒体URL地址：{url}";
+                string error = $"状态码：{response.StatusCode}，错误信息：{errorBody}，多媒体来源：{source}";
                 if (Logger.IsEnabled(LogLevel.Error)) Logger.LogError("{Error}", error);
                 return new UploadMediaResult { Error = error };
             }
@@ -199,7 +223,11 @@ public class QQBotService(BotConfigService botConfigService, ILogger<QQBotServic
     }
 
     /// <summary>发送群图片（msg_type=7，需先上传媒体拿到 file_info）</summary>
-    public async Task<SendResult> SendGroupImageAsync(string groupOpenId, string fileInfo, string? msgId = null, QqOfficialConfig? credentials = null)
+    public Task<SendResult> SendGroupImageAsync(string groupOpenId, string fileInfo, string? msgId = null, QqOfficialConfig? credentials = null)
+        => SendGroupMediaAsync(groupOpenId, fileInfo, msgId, credentials: credentials);
+
+    /// <summary>发送群富媒体消息（msg_type=7，图片/视频/语音共用，media.file_info 来自上传接口）</summary>
+    public async Task<SendResult> SendGroupMediaAsync(string groupOpenId, string fileInfo, string? msgId = null, long? msgSeq = null, QqOfficialConfig? credentials = null)
     {
         Dictionary<string, object> body = new()
         {
@@ -207,7 +235,22 @@ public class QQBotService(BotConfigService botConfigService, ILogger<QQBotServic
             { "media", new Dictionary<string, object> { ["file_info"] = fileInfo } }
         };
         if (!string.IsNullOrEmpty(msgId)) body.Add("msg_id", msgId);
+        if (msgSeq.HasValue) body.Add("msg_seq", msgSeq.Value);
         (var ok, var status, var err) = await PostJsonAsync($"{ResolveCredentials(credentials).ApiHost}/v2/groups/{groupOpenId}/messages", body, credentials);
+        return SendResult.FromHttp(ok, status, err);
+    }
+
+    /// <summary>发送 C2C 富媒体消息（msg_type=7，file_info 必须来自单聊上传接口）</summary>
+    public async Task<SendResult> SendC2CMediaAsync(string userOpenId, string fileInfo, string? msgId = null, long? msgSeq = null, QqOfficialConfig? credentials = null)
+    {
+        Dictionary<string, object> body = new()
+        {
+            { "msg_type", 7 },
+            { "media", new Dictionary<string, object> { ["file_info"] = fileInfo } }
+        };
+        if (!string.IsNullOrEmpty(msgId)) body.Add("msg_id", msgId);
+        if (msgSeq.HasValue) body.Add("msg_seq", msgSeq.Value);
+        (var ok, var status, var err) = await PostJsonAsync($"{ResolveCredentials(credentials).ApiHost}/v2/users/{userOpenId}/messages", body, credentials);
         return SendResult.FromHttp(ok, status, err);
     }
 

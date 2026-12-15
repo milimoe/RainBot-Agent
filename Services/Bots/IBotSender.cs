@@ -30,6 +30,12 @@ public class BotSendRequest
     /// <summary>图片地址（OSM 梗图等；留空表示纯文本）</summary>
     public string? ImageUrl { get; init; }
 
+    /// <summary>语音音频字节（非空时优先发送语音消息，Content 作为降级文本与记录内容）</summary>
+    public byte[]? Audio { get; init; }
+
+    /// <summary>语音音频格式/扩展名（wav / mp3 / silk，默认 wav）</summary>
+    public string AudioFormat { get; init; } = "wav";
+
     /// <summary>是否私聊会话（OneBot 走 send_private_msg；@ 语义在私聊中忽略）</summary>
     public bool IsPrivate { get; init; }
 }

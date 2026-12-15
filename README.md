@@ -17,6 +17,7 @@
 | 上下文缓存 | Block A-F 固定顺序，历史平时尾部追加；76.8k 软水位正常压缩至约 38.4k 原文，153.6k 文本输入水位兜底 |
 | 群友画像 | L0 全量画像存库不进上下文；L1 锚点 Top 5 常驻（<20 tokens）；L2 触发式召回进尾部块，下轮即弃 |
 | ReAct 工具 | `web_search`（bing / deepseek / tavily / duckduckgo / searxng）、`get_user_profile`、`update_user_profile`（普通对话受每日配额限制，暖群不受限）、`at_user`（当前群活跃成员，可按昵称/短标识/完整标识选择）、管理员工具；工具轮次上限防死循环，触顶自动补一次禁用工具的收口请求 |
+| 语音消息 | `send_voice` 工具把一句话合成语音条发出（默认 DeepSeek 官方 TTS，复用 `Llm.ApiKey`；可切 OpenAI 兼容接口）；QQ 官方走富媒体 `file_type=3` 二进制直传 + `msg_type=7`，失败降级文本；OneBot 走 `record` base64 段；每日次数上限。详见 [语音消息](docs/voice.md) |
 | 分步答复 | 一次触发可拆成多条消息：模型输出 `<seg/>` 自决分段，系统按 `MultiReply.MaxSegments`（默认 3）/ `MaxTotalChars`（默认 400）硬兜底（超出合并/截断）。工具轮里模型顺带写的话会作为前置段发出，实现「边搜边说」且**不额外调用 LLM**。段组内部按序发送、段间隔可配、首段带被动 `msg_id`、只有收口段进模型历史；暖群与随机插嘴强制单段。**人设里写「只回一次」不会覆盖此能力**：`MultiReply.Enabled` 是唯一权威开关，系统能力段固定排在人设与铁律之后且声明优先，配置关闭时直接剥离分隔符强制单段 |
 | 调研子代理 | `delegate_research` 把需要反复检索/读多个页面的子任务交给独立 LLM 会话，白名单仅 `web_search` / `open_page`（执行前二次校验，画像写入 / @ / 管理员工具一律不可达），返回压缩摘要作为 tool result 回主链路；全局 2 并发 + 独立轮次上限 + 触顶收口。独立 system/user 消息，不插入主链路 `messages[0..3]`、不写 Block C/D，因此不破坏前缀缓存 |
 | 风控 | 输入（广告/涉政/引流不回应）、输出（openid 泄露替换、单条消息 ≤2 行截断，逐段生效）、平台频控（15 qpm 留余量）、成本监控（缓存命中率 <60% 告警） |
@@ -129,6 +130,15 @@ npm run build    # 产物输出到 wwwroot/webui；Release 发布时自动执行
 | `Search.SearxngBaseUrl` | 空 | SearXNG 实例基址（如 https://searx.example.com），`Search.Provider=searxng` 时必填 |
 | `Search.TimeoutSeconds` | 15 | 单次搜索超时（秒）：网络不通时快速失败，避免拖住整条回复 |
 | `Search.MaxResults` | 3 | 进上下文的搜索结果条数 |
+| `Voice.Enabled` | false | **语音消息总开关**：开启后注册 `send_voice` 工具（启动时注册，改后需重启）；关闭时不占工具位、不改提示词 |
+| `Voice.Provider` | deepseek | TTS 后端：`deepseek` = 官方 `POST {Llm.BaseUrl}/v1/tools/tts`（**复用 `Llm.ApiKey`**，3 元 / 万字符，限时 5 折；输出 WAV）；`openai` = OpenAI 兼容 `POST {Voice.BaseUrl}/audio/speech`（OpenAI、硅基流动等，填下方 Key / 模型 / 音色） |
+| `Voice.DeepSeekVoice` | stella | DeepSeek 音色：`stella` 女声 / `tide` 男声（写「男声」也识别为 tide） |
+| `Voice.BaseUrl` | https://api.openai.com/v1 | 仅 `Provider=openai`：兼容接口基址（含版本号），如 `https://api.siliconflow.cn/v1` |
+| `Voice.ApiKey` | 空 | 仅 `Provider=openai`：兼容接口的 API Key（WebUI「语音」分组里是密码框，日志隐藏） |
+| `Voice.Model` | tts-1 | 仅 `Provider=openai`：模型名，如 `tts-1` / `gpt-4o-mini-tts` / `FunAudioLLM/CosyVoice2-0.5B` |
+| `Voice.VoiceName` | alloy | 仅 `Provider=openai`：音色名，如 `alloy` / `FunAudioLLM/CosyVoice2-0.5B:alex` |
+| `Voice.MaxChars` | 120 | 单条语音字数上限（超长返回错误让模型缩短，不静默截断；约 30 秒语音 ≈ 120 字；QQ 二进制直传上限 5MB） |
+| `Voice.DailyLimit` | 100 | 每日语音合成次数上限（按本地日期跨天重置；0 = 不限制），计数键 `voice` 落 `search_usage` 表 |
 | `Fun.ReplyNoMemeUrl` / `ReplyNoMemeProbability` | 空 / 30 | 反驳不命中时按该概率改用烂梗 API 回复（**默认留空，留空不触发该分支**，始终用词表）；失败自动回退词表 |
 | `Fun.EnableRepeat` / `RepeatProbability` | true / 7 | 随机复读（延迟 30-80s，50% 加 desuwa～） |
 | `Fun.EnableOsm` / `OsmProbability` | true / 2 | 随机 OSM 梗图（**图片无需配置路径**：自动扫描 `wwwroot/osm/` 目录，URL = 公网域名 + 相对路径） |

@@ -19,6 +19,12 @@ public class QqOfficialSender(QQBotService qqBotService, BotInstanceStore store,
     {
         QqOfficialConfig? credentials = _store.Get(request.BotId)?.Qq;
 
+        // 语音消息：上传二进制（file_type=3）→ msg_type=7 发送；失败降级为原文本，不让语音把回复吞掉
+        if (request.Audio is { Length: > 0 })
+        {
+            return await SendVoiceAsync(request, credentials);
+        }
+
         // C2C 私聊：官方不支持发送图片，OSM 梗图等自动降级纯文本
         if (request.IsPrivate)
         {
@@ -42,6 +48,49 @@ public class QqOfficialSender(QQBotService qqBotService, BotInstanceStore store,
         return request.Markdown
             ? await _qqBotService.SendGroupMarkdownAsync(request.RawGroupId, content, request.ReplyMsgId, request.MsgSeq, credentials)
             : await _qqBotService.SendGroupTextAsync(request.RawGroupId, content, request.ReplyMsgId, request.MsgSeq, credentials);
+    }
+
+    /// <summary>
+    /// 发送语音：官方富媒体规定语音 file_type=3（支持 silk/mp3/wav/ogg），二进制直传上限 5MB；
+    /// 群聊与单聊上传接口隔离。任一环节失败都降级为文本（request.Content），并记录原因。
+    /// </summary>
+    private async Task<SendResult> SendVoiceAsync(BotSendRequest request, QqOfficialConfig? credentials)
+    {
+        const int maxUploadBytes = 5 * 1024 * 1024;
+        string format = string.IsNullOrWhiteSpace(request.AudioFormat) ? "wav" : request.AudioFormat.Trim().TrimStart('.').ToLowerInvariant();
+        if (request.Audio!.Length > maxUploadBytes)
+        {
+            _logger.LogWarning("实例 {BotId} 语音超过 5MB 二进制直传上限（{Bytes} 字节），降级为文本", request.BotId, request.Audio.Length);
+            return await SendTextFallbackAsync(request, credentials);
+        }
+        string fileName = "voice." + format;
+        UploadMediaResult upload = request.IsPrivate
+            ? await _qqBotService.UploadUserMediaBytesAsync(request.RawGroupId, 3, request.Audio, fileName, credentials)
+            : await _qqBotService.UploadGroupMediaBytesAsync(request.RawGroupId, 3, request.Audio, fileName, credentials);
+        if (string.IsNullOrEmpty(upload.Error) && !string.IsNullOrEmpty(upload.FileInfo))
+        {
+            SendResult sent = request.IsPrivate
+                ? await _qqBotService.SendC2CMediaAsync(request.RawGroupId, upload.FileInfo, request.ReplyMsgId, request.MsgSeq, credentials)
+                : await _qqBotService.SendGroupMediaAsync(request.RawGroupId, upload.FileInfo, request.ReplyMsgId, request.MsgSeq, credentials);
+            if (sent.Success)
+            {
+                return sent;
+            }
+            _logger.LogWarning("QQ 官方语音消息发送失败（{Error}），降级为文本", sent.Error);
+            return await SendTextFallbackAsync(request, credentials);
+        }
+        _logger.LogWarning("QQ 官方语音上传失败（{Error}），降级为文本", upload.Error);
+        return await SendTextFallbackAsync(request, credentials);
+    }
+
+    private async Task<SendResult> SendTextFallbackAsync(BotSendRequest request, QqOfficialConfig? credentials)
+    {
+        string content = BuildContent(request);
+        if (request.IsPrivate)
+        {
+            return await _qqBotService.SendC2CTextAsync(request.RawGroupId, content, request.ReplyMsgId, request.MsgSeq, credentials);
+        }
+        return await _qqBotService.SendGroupTextAsync(request.RawGroupId, content, request.ReplyMsgId, request.MsgSeq, credentials);
     }
 
     /// <summary>@ 语义在官方平台是文本标签 &lt;@!openid&gt;</summary>

@@ -242,6 +242,8 @@ public class SendQueue : BackgroundService
             ReplyMsgId = msgId,
             AtUserId = isPrivate ? null : atUserId,
             ImageUrl = task.ImageUrl,
+            Audio = task.Audio,
+            AudioFormat = task.AudioFormat,
             IsPrivate = isPrivate,
             MsgSeq = Interlocked.Increment(ref _msgSeq)
         };
@@ -317,6 +319,12 @@ public class SendTask
 
     /// <summary>图片地址（OSM 梗图等；非空则按平台方式发送图片而非文本）</summary>
     public string? ImageUrl { get; init; }
+
+    /// <summary>语音音频字节（非空则优先按平台方式发送语音消息，失败降级为 Content 文本）</summary>
+    public byte[]? Audio { get; init; }
+
+    /// <summary>语音音频格式/扩展名（wav / mp3 / silk，默认 wav）</summary>
+    public string AudioFormat { get; init; } = "wav";
 
     /// <summary>是否私聊会话（私聊走 send_private_msg 等私聊接口）</summary>
     public bool IsPrivate { get; init; }

@@ -142,6 +142,6 @@ public static class ConfigMetadata
     public static ConfigMeta? Find(string key)
         => All.FirstOrDefault(m => string.Equals(m.Key, key, StringComparison.OrdinalIgnoreCase));
 
-    public static IReadOnlyList<string> Sections => ["LLM", "分步答复", "子代理", "画像", "触发", "上下文", "风控", "随机互动", "搜索", "通用"];
+    public static IReadOnlyList<string> Sections => ["LLM", "分步答复", "子代理", "画像", "触发", "上下文", "风控", "随机互动", "搜索", "语音", "通用"];
 }
 
