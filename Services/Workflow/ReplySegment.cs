@@ -35,7 +35,8 @@ public static class ReplySegment
         "2. 用不用分隔符由你自己判断：日常闲聊一条说完就不分段；确实话多、想先给结论再补充、或需要边查边说时才分。系统可能因配置关闭或达到上限把多段合并成一条，内容本身照常说完整。\n" +
         "3. 每段仍是口语短句，别写「首先/总之」这类分点总结，也别为了显得话多而连发。\n" +
         "4. 上文若写有「只回一句」「同一话题不连续发言」「最多两行」等，那是单条消息的语气要求，不是对本能力的禁用；与本节冲突时以本节为准。彻底关闭多段由管理员在配置里操作，不需要你自行禁用。\n" +
-        "5. 复杂或需要反复查证的问题，可调用 delegate_research 派子代理去查，它会用 web_search / open_page 独立调研后给你摘要；你只负责把结论用人话说给群友。";
+        "5. 复杂或需要反复查证的问题，可调用 delegate_research 派子代理去查，它会用 web_search / open_page 独立调研后给你摘要；你只负责把结论用人话说给群友。\n" +
+        "6. 如果这一轮没有想说的、不需要回复、或本轮到此结束，只输出固定内容 (empty) 或 （空），系统识别后会保持安静、不发送任何消息；不要输出「（本轮结束）」「（本条无需回复，保持安静。）」之类的括号说明句。";
 
     /// <summary>按分隔符拆段；配置关闭时用 <see cref="Strip"/> 合并而非本方法。</summary>
     public static List<string> Split(string? text)
@@ -73,7 +74,8 @@ public static class ReplySegmentPlanner
         // 1. 单段路径：剥离分隔符、忽略工具轮中间发言，与原行为完全一致。
         if (ForceSingle(type, cfg))
         {
-            string merged = ReplySegment.Strip(result.Text);
+            string merged = SilenceMarker.StripTrailing(ReplySegment.Strip(result.Text));
+            if (merged.Length == 0) return new Plan([], "", false, 0);
             string? safe = filter.Filter(merged);
             return safe == null
                 ? new Plan([], "", false, 0)
@@ -83,12 +85,15 @@ public static class ReplySegmentPlanner
         // 最终文本为空（无内容静默 / LLM 失败）时不发中间发言，避免只留半截「我去查一下」
         if (string.IsNullOrWhiteSpace(result.Text)) return new Plan([], "", false, 0);
 
-        // 2. 中间发言（工具轮 content）+ 收口文本的分段结果，逐段过风控。
+        // 2. 中间发言（工具轮 content）+ 收口文本的分段结果，逐段去掉「（本轮结束）」等括号元说明，逐段过风控。
         List<string> raw = [.. result.Interim, .. ReplySegment.Split(result.Text)];
         List<string> filtered = [];
         foreach (string part in raw)
         {
-            string? safe = filter.Filter(ReplySegment.Strip(part));
+            // 整段是「（本轮结束）/（无需回复）」→ 丢弃；句尾附带则剥掉，只留真实内容
+            string cleaned = SilenceMarker.StripTrailing(ReplySegment.Strip(part));
+            if (cleaned.Length == 0) continue;
+            string? safe = filter.Filter(cleaned);
             if (safe != null) filtered.Add(safe);
         }
         if (filtered.Count == 0) return new Plan([], "", false, 0);

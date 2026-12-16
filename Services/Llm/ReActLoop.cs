@@ -155,21 +155,11 @@ public class ReActLoop(RuntimeConfig config, DeepSeekClient deepSeekClient, Tool
     }
 
     /// <summary>
-    /// 空内容哨兵识别：随机插嘴提示模型「接不上就输出 (empty)」，命中则归一为空文本，
-    /// 交由「无内容 → 静默跳过」处理。兼容模型写出的全角/方括号变体（如 （空））、
-    /// 代码块包裹与句尾多余标点。
+    /// 空内容哨兵识别：约定「接不上就输出 (empty)」（或提示词里约定的（空）），命中则归一为空文本，
+    /// 交由「无内容 → 静默跳过」处理。模型自由发挥的括号元说明（「（本条无需回复，保持安静。）」
+    /// 「（本轮结束）」等）也按空内容处理，避免元说明被当成消息发到群里。
     /// </summary>
-    private static bool TryExtractEmptyMarker(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return false;
-        }
-        string t = text.Trim().Trim('`', '"', '\'', '“', '”').Trim()
-            .TrimEnd('。', '．', '.', '！', '!', '~', '～', '，', ',', '\n', '\r', ' ');
-        return t.ToLowerInvariant() is "(empty)" or "（empty）" or "[empty]" or "【empty】"
-            or "(空)" or "（空）" or "[空]" or "【空】";
-    }
+    private static bool TryExtractEmptyMarker(string? text) => SilenceMarker.IsSilent(text);
 
     /// <summary>调试模式下按群记录最后一次思维链，供 /admin reasoning 查看</summary>
     private void RecordIfDebug(ToolExecutionContext context, string? reasoning, string? finishReason, Usage? usage)

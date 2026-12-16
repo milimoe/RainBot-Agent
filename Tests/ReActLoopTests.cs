@@ -83,6 +83,8 @@ public class ReActLoopTests
     [InlineData("  (empty)\n")]
     [InlineData("(empty)。")]         // 句尾多余标点
     [InlineData("```\n（空）\n```")] // 代码块包裹 + 全角变体：兼容模型自由发挥
+    [InlineData("（本条无需回复，保持安静。）")] // 模型不写约定哨兵、改写括号元说明
+    [InlineData("（本轮结束）")]       // 多段回复末尾的结束元说明
     public async Task 空内容哨兵_归一为空文本(string marker)
     {
         // 随机插嘴约定「接不上就输出 (empty)」：哨兵必须被识别为空文本，不能当普通回复发出去

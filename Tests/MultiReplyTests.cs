@@ -199,6 +199,32 @@ public class MultiReplyTests
     }
 
     [Fact]
+    public void 元说明分段被丢弃_句尾元说明被剥掉()
+    {
+        (OutputFilter filter, ILogger logger, RainConfig cfg) = Parts();
+
+        // 多段：收口的「（本轮结束）」不能作为消息发出，只剩真实分段
+        ReplySegmentPlanner.Plan plan = ReplySegmentPlanner.Build(
+            new ReActResult { Text = "好耶，来啦～<seg/>小雨声音上线啦<seg/>（本轮结束）" },
+            TriggerType.Passive, cfg.MultiReply, filter, logger);
+        Assert.Equal(new[] { "好耶，来啦～", "小雨声音上线啦" }, plan.Segments);
+        Assert.Equal("小雨声音上线啦", plan.HistoryText);
+        Assert.True(plan.MultiSegment);
+
+        // 单段路径：句尾附着的元说明同样剥掉，正文保留
+        ReplySegmentPlanner.Plan single = ReplySegmentPlanner.Build(
+            new ReActResult { Text = "晚安呀（本轮结束）" },
+            TriggerType.Passive, cfg.MultiReply, filter, logger);
+        Assert.Equal(new[] { "晚安呀" }, single.Segments);
+
+        // 整段都是元说明 → 不发送
+        ReplySegmentPlanner.Plan silent = ReplySegmentPlanner.Build(
+            new ReActResult { Text = "（本条无需回复，保持安静。）" },
+            TriggerType.Passive, cfg.MultiReply, filter, logger);
+        Assert.Empty(silent.Segments);
+    }
+
+    [Fact]
     public void 命中兜底话术的分段被逐段过滤()
     {
         (OutputFilter filter, ILogger logger, RainConfig cfg) = Parts();
